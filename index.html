@@ -536,6 +536,8 @@ body.locked #shell{display:none}body:not(.locked) .gate{display:none}
  .mode-duo .output .sub{font-size:13.5px}
 }
 @media(min-width:1500px){#app,#app.mode-duo{grid-template-columns:284px minmax(0,1fr)}}
+.aibig{display:block;width:100%;margin-top:10px;padding:12px;border:2px solid #5b5fc7;border-radius:12px;background:#f1f1fd;color:#33378a;font-weight:800;font-size:15.5px}
+.aibig:enabled:hover{background:#e4e5fb}.aibig:disabled{opacity:.4;cursor:default}
 .keeplog{display:flex;align-items:center;gap:6px;justify-content:center;font-size:13px;color:#4f5f57;margin-top:8px}
 .keeplog input{width:auto;margin:0}
 </style>
@@ -565,6 +567,7 @@ body.locked #shell{display:none}body:not(.locked) .gate{display:none}
 <label for=method>절입 시각</label><select id=method><option value=0>동추원 만세력</option><option value=1>천문 계산값 (lunar_python)</option></select>
 <small>과거 표준시와 서머타임 자동 반영</small></details>
 <button class=go>원국 만들기 <span>→</span></button>
+<button type=button id=formAi class=aibig disabled title="원국을 만든 뒤 누르세요">AI 풀이 프롬프트 만들기</button>
 <label class=keeplog><input type=checkbox id=keepLog checked>이 브라우저에 기록 남기기</label>
 <div id=logStatus role=status></div>
 </form>
@@ -871,7 +874,11 @@ $('favList').addEventListener('change',async e=>{
 })
 
 /* ---------- 궁합: 두 사람 원국 한 표 + 두 사람 사이 ---------- */
+/** 입력칸 아래 큰 'AI 풀이 프롬프트' 단추: 혼자 보기는 첫째 사람, 궁합은 두 사람 결과가 있을 때만 켠다 */
+function updateFormAi(){const ok=mode==='duo'?P[0].st.ok&&P[1].st.ok:P[0].st.ok;$('formAi').disabled=!ok;$('formAi').textContent=mode==='duo'?'궁합 AI 풀이 프롬프트 만들기':'AI 풀이 프롬프트 만들기'}
+$('formAi').onclick=()=>openPrompt(mode==='duo'?'pair':P[0])
 function renderDuo(){
+ updateFormAi()
  const box=$('duoBoard'),cross=$('crossBox')
  if(mode!=='duo'||!P[0].st.ok||!P[1].st.ok||!P[0].st.A||!P[1].st.A){box.innerHTML='';cross.innerHTML='';$('amDuo').innerHTML='';$('strDuo').innerHTML='';$('cmpBox').innerHTML='';return}
  const As=[P[0].st.A,P[1].st.A]
