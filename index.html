@@ -642,8 +642,9 @@ $('wipe').onclick=()=>{const w=$('wipe')
 /* ---------- 사람(입력+결과) ---------- */
 const LOCS='<option value=0>한국 표준시 · 경도 보정 없음</option><option value=128.89>김해</option><option value=129.08>부산</option><option value=128.68>창원</option><option value=126.98>서울</option><option value=128.60>대구</option><option value=127.38>대전</option><option value=126.85>광주</option><option value=126.53>제주</option><option value=-1>동경 직접 입력</option>'
 /* ---------- 원국 직접 고르기 ---------- */
-const GZ_OPTS=Array.from({length:60},(_,n)=>'<option value="'+n+'">'+han[0][n%10]+han[1][n%12]+' '+kor[0][n%10]+kor[1][n%12]+'</option>').join('')
 const pillarN=(s,b)=>{for(let n=0;n<60;n++)if(n%10===s&&n%12===b)return n;return -1}
+// 60갑자 목록: 천간끼리 묶어 甲子·甲寅·甲辰…, 乙丑·乙卯… 순서로 (천간별 묶음 제목 포함)
+const GZ_OPTS=Array.from({length:10},(_,st)=>'<optgroup label="'+han[0][st]+' '+kor[0][st]+'">'+Array.from({length:6},(_,k)=>{const b=st%2+2*k,n=pillarN(st,b);return '<option value="'+n+'">'+han[0][st]+han[1][b]+' '+kor[0][st]+kor[1][b]+'</option>'}).join('')+'</optgroup>').join('')
 const monthOpts=ys=>Array.from({length:12},(_,k)=>pillarN(((ys%5)*2+2+k)%10,(k+2)%12))   // 오호둔: 寅월부터
 const hourOpts=ds=>Array.from({length:12},(_,k)=>pillarN(((ds%5)*2+k)%10,k))              // 오서둔: 子시부터
 function fillPillarSelect(sel,list,label,keepBranch,withUnknown){
