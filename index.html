@@ -1865,4 +1865,563 @@ function amChip(x){
 }
 function amRow(r){
  return '<div class="amrow r'+amRank(r)+'"><div class=amhead><b>'+r.k+'</b><span>'+esc(r.w)+'</span></div>'
-  +'<div class=ambody>'+amChip(r.l)+'<i class=amlink></i>'+amChip(r.r)+'<span class=amto>→ <b class="hz h'+r.el+'">'+'木
+  +'<div class=ambody>'+amChip(r.l)+'<i class=amlink></i>'+amChip(r.r)+'<span class=amto>→ <b class="hz h'+r.el+'">'+'木火土金水'[r.el]+'</b><small>'+r.name+'</small></span></div>'
+  +'<div class=amtags>'+r.tags.map(t=>'<em class="amtag t-'+t+'">'+AM.TAGS[t]+'</em>').join('')+'</div></div>'
+}
+function amList(rows,empty){
+ const main=rows.filter(r=>amRank(r)<2),wide=rows.filter(r=>amRank(r)===2)
+ if(!rows.length)return '<p class=amempty>'+empty+'</p>'
+ return (main.length?'<div class=amlist>'+main.map(amRow).join('')+'</div>':'<p class=amempty>본기설·통록합·암명합 기본으로는 해당 없음</p>')
+  +(wide.length?'<details class=amwide><summary>확장설(여기·중기 포함)로 더 보기 ('+wide.length+'개)</summary><div class=amlist>'+wide.map(amRow).join('')+'</div></details>':'')
+}
+const AM_LEGEND='<div class=amlegend>'+Object.keys(AM.TAGS).map(t=>'<span><em class="amtag t-'+t+'">'+AM.TAGS[t]+'</em>'+AM.TAGNOTE[t]+'</span>').join('')+'</div>'
+const AM_NOTE='<p class=relnote>암합은 지장간(겉으로 드러나지 않은 천간)끼리, 또는 천간과 지장간 사이의 합입니다. 줄마다 그 암합을 인정하는 견해를 표시했습니다. 여러 견해가 함께 인정할수록 위에 둡니다.</p>'
+function amSection(A,name){
+ return '<div class=sect><h2>'+(name?esc(name)+' · ':'')+'암합</h2><span class=tag>참고 · 학파별</span></div><p class=hint2>원국 안에서 지장간이 합하는 곳입니다.</p>'
+  +amList(E.amRelations(A.P),'원국 안에 암합이 없습니다.')+AM_LEGEND+AM_NOTE
+}
+function amDuoSection(As,names){
+ return '<div class=sect><h2>암합</h2><span class=tag>참고 · 학파별</span></div><p class=hint2>두 사람 사이(자리에 상관없이 모든 지지끼리, 한 사람의 천간과 상대 지지)와 각자의 원국 안에서 지장간이 합하는 곳입니다. 일주가 걸린 것을 먼저 보여 줍니다.</p>'
+  +'<h3 class=amh>두 사람 사이</h3>'+amList(E.amCross(As[0].P,As[1].P,names),'두 사람 사이에 암합이 없습니다.')
+  +names.map((n,k)=>'<h3 class=amh>'+esc(n)+' 원국 안</h3>'+amList(E.amRelations(As[k].P),'원국 안에 암합이 없습니다.')).join('')+AM_LEGEND+AM_NOTE
+}
+
+/* ---------- 대운·세운 ↔ 원국 작용 ---------- */
+REL.COLOR.am='#8a6514'
+const LR_ORDER=['chung','hyung','hap','wg','ph','am']
+/** 운 간지 n이 원국 P와 만드는 작용: [{k,s,t(대상),cat}] (우합 제외, 암합은 본기설·통록합만) */
+E.luckRel=function(n,P){
+ const a=mod(n,10),z=mod(n,12),L='시일월연',ps=P.filter(Boolean),zs=ps.map(p=>p.z),rows=[],full=new Set()
+ for(const [list,kind,tag] of [[REL.SAN,'삼합','san'],[REL.BANG,'방합','bang'],[REL.SAMHYUNG,'형','hyung']])
+  list.forEach((g,gi)=>{const t=g.slice(0,3),rest=t.filter(x=>x!==z)
+   if(t.includes(z)&&rest.length===2&&rest.every(x=>zs.includes(x))&&!t.every(x=>zs.includes(x))){
+    full.add(tag+gi)
+    rows.push({k:kind,cat:relCat(kind),s:kind==='형'?'삼형 완성':kind+' '+g[3]+(kind==='삼합'?'국':'방')+' 완성',t:'원국 '+rest.map(x=>han[1][x]).join('')+'와'})
+   }})
+ for(const p of ps){
+  const tS=L[p.j]+'간 '+han[0][p.a],tB=L[p.j]+'지 '+han[1][p.z]
+  const two=[a,p.a].sort((x,y)=>x-y).map(x=>han[0][x]).join('')
+  for(const r of E.stemPair(a,p.a))rows.push({k:r.k,cat:relCat(r.k),s:two+(r.k==='천간합'?r.s:'충'),t:tS})
+  for(const r of E.branchPair(z,p.z)){
+   if(r.k==='우합'||r.san!=null&&full.has('san'+r.san)||r.bang!=null&&full.has('bang'+r.bang)||r.hy>=0&&full.has('hyung'+r.hy))continue
+   rows.push({k:r.k,cat:relCat(r.k),s:r.s,t:tB})
+  }
+  for(const r of E.amBranch(z,p.z))if(amRank(r)<2)rows.push({k:'암합',cat:'am',s:'암합 '+'木火土金水'[r.el],t:tB})
+ }
+ return rows.sort((x,y)=>LR_ORDER.indexOf(x.cat)-LR_ORDER.indexOf(y.cat))
+}
+const luckDots=rows=>{const cats=[...new Set(rows.map(r=>r.cat))];return cats.length?'<em class=ldots>'+cats.slice(0,4).map(c=>'<i style="background:'+REL.COLOR[c]+'"></i>').join('')+'</em>':'<em class=ldots></em>'}
+function luckRelHTML(rows,title){
+ return '<div class=lrel><b class=lrt>'+hz(title)+' ↔ 원국</b>'+(rows.length?rows.map(r=>'<span class=lchip style="--c:'+REL.COLOR[r.cat]+'"><b>'+hz(r.s)+'</b>'+hz(r.t)+'</span>').join(''):'<span class=lnone>뚜렷한 작용 없음</span>')+'</div>'
+}
+const luckRelText=rows=>rows.length?rows.map(r=>r.s+'('+r.t+')').join(', '):'뚜렷한 작용 없음'
+const LUCK_LEGEND='<div class="legend2 lleg">'+[['chung','충'],['hyung','형'],['hap','합'],['wg','원진·귀문'],['ph','파·해'],['am','암합']].map(([c,t])=>'<span><i style="background:'+REL.COLOR[c]+';width:9px;height:9px;border-radius:50%"></i>'+t+'</span>').join('')+'</div>'
+
+/* ---------- 일간의 힘 · 학파별 (참고) ---------- */
+/** 지장간과 사령 일수 (여기·중기·본기, 30일 기준) */
+E.hiddenDays=z=>{const h=[...E.HIDDEN[z]],[c0,c1]=E.CUT[z],d=h.length===3?[c0,c1-c0,30-c1]:[c0,30-c0]
+ return h.map((c,i)=>({s:kor[0].indexOf(c),c:han[0][kor[0].indexOf(c)],pos:i===h.length-1?'본기':i===0?'여기':'중기',days:d[i]}))}
+const SCORE_W={stem:10,branch:[15,15,30,10]}   // 시지·일지·월지·연지 (일간 제외 합계 100)
+const LEAN_CLS={'신강 쪽':'ls','신약 쪽':'lw','중간':'lm','미상':'lx'}
+E.strength=function(A){
+ const P=A.P,de=A.ds>>1,kindOf=e=>e===de?'비겁':e===(de+4)%5?'인성':'',help=e=>!!kindOf(e)
+ const leanOf=n=>n>=2?'신강 쪽':n===0?'신약 쪽':'중간'
+ const m=P[2],d=P[1],mE=E.bElem(m.z),dE=E.bElem(d.z)
+ // 1. 간이법 (본기 대표 오행)
+ const others=[]
+ for(const p of P)if(p){if(p.j!==1)others.push({c:han[0][p.a],e:p.a>>1,w:'시일월연'[p.j]+'간'});if(p.j===0||p.j===3)others.push({c:han[1][p.z],e:E.bElem(p.z),w:'시일월연'[p.j]+'지'})}
+ const cnt=others.filter(o=>help(o.e)).length,need=Math.floor(others.length/2)+1
+ const r={ryeong:help(mE),ji:help(dE),se:cnt>=need,mC:han[1][m.z],mE,dC:han[1][d.z],dE,others,cnt,need,kindOf,help,dsC:han[0][A.ds],de}
+ r.n=r.ryeong+r.ji+r.se
+ r.lean=leanOf(r.n);r.leanNote=r.n===1?(r.ryeong?'득령만 함':'신약 쪽에 가까움'):''
+ // 2. 사령 기준 득령
+ const hd=E.hiddenDays(m.z),[c0,c1]=E.CUT[m.z]
+ if(A.rulerDays==null)r.sar=null   // 생년월일을 모르면 절입 뒤 날짜를 알 수 없다
+ else{const days=Math.max(0,A.rulerDays),si=days<c0?0:hd.length===3&&days<c1?1:hd.length-1
+  r.sar={hd,i:si,day:Math.floor(days)+1,s:hd[si],ok:help(hd[si].s>>1)}
+  r.sar.n=r.sar.ok+r.ji+r.se;r.sar.lean=leanOf(r.sar.n);r.sar.leanNote=r.sar.n===1?(r.sar.ok?'득령만 함':'신약 쪽에 가까움'):''}
+ // 3. 통근법 (지장간 뿌리)
+ const roots=P.filter(Boolean).map(p=>({j:p.j,z:p.z,c:han[1][p.z],hs:E.hiddenDays(p.z).map(h=>({...h,kind:kindOf(h.s>>1)}))}))
+ const bi=[],in_=[]
+ for(const t of roots)for(const h of t.hs){if(h.kind==='비겁')bi.push({...h,j:t.j,zc:t.c});if(h.kind==='인성')in_.push({...h,j:t.j,zc:t.c})}
+ const mRoot=bi.some(h=>h.pos==='본기'&&h.j===2),dRoot=bi.some(h=>h.pos==='본기'&&h.j===1)
+ const rt=mRoot?{lean:'신강 쪽',say:'월지에 비겁 본기 뿌리'+(dRoot?', 일지에도 본기 뿌리':'')+' → 가장 튼튼한 뿌리'}
+  :dRoot?{lean:'중간',say:'일지에 비겁 본기 뿌리(월지에는 없음) → 튼튼하지만 월령 밖의 뿌리',note:'신강 쪽에 가까움'}
+  :bi.length?{lean:'중간',say:'비겁 뿌리는 있으나 '+(bi.some(h=>h.pos==='본기')?'연지·시지에만 있음':'여기·중기뿐임')+' → 약한 뿌리',note:'신약 쪽에 가까움'}
+  :in_.length?{lean:'신약 쪽',say:'비겁 뿌리 없음, 인성 뿌리만 있음 → 통근 없이 생조만 받음',note:'인성 생조는 있음'}
+  :{lean:'신약 쪽',say:'비겁·인성 뿌리가 모두 없음 → 무근'}
+ r.root={roots,bi,in:in_,...rt}
+ // 4. 점수제 (천간 10, 연지 10, 월지 30, 일지 15, 시지 15 · 일간 제외)
+ const items=[]
+ for(const p of P)if(p){
+  if(p.j!==1)items.push({w:'시일월연'[p.j]+'간',c:han[0][p.a],max:SCORE_W.stem,a:help(p.a>>1)?SCORE_W.stem:0,b:help(p.a>>1)?SCORE_W.stem:0,e:p.a>>1})
+  const W=SCORE_W.branch[p.j],hs=E.hiddenDays(p.z),part=hs.filter(h=>help(h.s>>1)).reduce((s,h)=>s+h.days,0)
+  items.push({w:'시일월연'[p.j]+'지',c:han[1][p.z],max:W,a:help(E.bElem(p.z))?W:0,b:Math.round(W*part/30*10)/10,e:E.bElem(p.z),part})
+ }
+ const order=['시간','시지','일지','월간','월지','연간','연지'];items.sort((x,y)=>order.indexOf(x.w)-order.indexOf(y.w))
+ const max=items.reduce((s,t)=>s+t.max,0),sum=k=>Math.round(items.reduce((s,t)=>s+t[k],0)*10)/10
+ const pl=v=>{const pc=v/max*100;return pc>=55?'신강 쪽':pc<=45?'신약 쪽':'중간'}
+ r.score={items,max,a:sum('a'),b:sum('b')};r.score.la=pl(r.score.a);r.score.lb=pl(r.score.b)
+ return r
+}
+const strengthRows=r=>[
+ ['간이법 · 본기 기준','득령 '+(r.ryeong?'○':'×')+' · 득지 '+(r.ji?'○':'×')+' · 득세 '+(r.se?'○':'×'),r.lean,r.leanNote],
+ r.sar?['간이법 · 사령 기준 득령','사령 '+r.sar.s.c+'('+r.sar.s.pos+') → 득령 '+(r.sar.ok?'○':'×')+' · 득지·득세는 위와 같음',r.sar.lean,r.sar.leanNote]:['간이법 · 사령 기준 득령','생년월일을 몰라 사령 천간을 정할 수 없음','미상',''],
+ ['통근법 · 지장간 뿌리',r.root.say,r.root.lean,r.root.note||''],
+ ['점수제 · 대표 오행',fmtScore(r.score.a,r.score.max),r.score.la,''],
+ ['점수제 · 지장간 일수',fmtScore(r.score.b,r.score.max),r.score.lb,'']]
+const fmtScore=(v,max)=>max===100?'100점 중 '+v+'점':max+'점 만점 중 '+v+'점 (100점 환산 '+Math.round(v/max*100)+'점)'
+const leanChip=(l,note)=>'<b class="lean '+LEAN_CLS[l]+'">'+l+'</b>'+(note?'<small class=leannote>'+note+'</small>':'')
+const ELN='木火土金水'
+function saryeongSvg(r){
+ const W=320,x0=10,u=(W-20)/30,S=r.sar,cls=k=>k==='비겁'?['#1f6f50','#fff']:k==='인성'?['#cfe6d7','#16503a']:['#eceee9','#3d4a44']
+ let x=x0,g=''
+ S.hd.forEach((h,i)=>{const w=h.days*u,[bg,fg]=cls(r.kindOf(h.s>>1))
+  g+='<rect x="'+(x+.5)+'" y="18" width="'+(w-1)+'" height="30" rx="4" fill="'+bg+'"'+(i===S.i?' stroke="#c2412f" stroke-width="2"':'')+'/>'
+  g+='<text x="'+(x+w/2)+'" y="'+(w<40?37:31)+'" text-anchor="middle" font-size="'+(w<40?11:12.5)+'" font-weight="700" fill="'+fg+'">'+h.c+(w<40?'':' '+h.pos)+'</text>'
+  if(w>=40)g+='<text x="'+(x+w/2)+'" y="44" text-anchor="middle" font-size="10" fill="'+fg+'">'+h.days+'일</text>'
+  x+=w})
+ const mx=x0+Math.min(S.day-.5,29.8)*u
+ g+='<path d="M'+(mx-5)+' 6 L'+(mx+5)+' 6 L'+mx+' 15 Z" fill="#c2412f"/><text x="'+Math.min(Math.max(mx,30),W-30)+'" y="63" text-anchor="middle" font-size="11" font-weight="700" fill="#c2412f">절입 후 '+S.day+'일째</text>'
+ return '<svg class=relsvg width="'+W+'" height="68" viewBox="0 0 '+W+' 68" role=img aria-label="월지 지장간 사령 구간">'+g+'</svg>'
+}
+function strengthHTML(A,name,open=true){
+ const r=E.strength(A),ok=v=>v?'<b class=ok>○ 얻음</b>':'<b class=no>× 못 얻음</b>',el=e=>'<span class="hz h'+e+'">'+ELN[e]+'</span>'
+ const why=(c,e)=>hz(c)+'('+el(e)+')'+(r.kindOf(e)?' = 일간을 돕는 '+r.kindOf(e):' = 돕지 않음')
+ const det=(t,body)=>'<details class=strdet'+(open?' open':'')+'><summary>'+t+'</summary>'+body+'</details>'
+ const hkind=k=>k==='비겁'?'kb':k==='인성'?'ki':''
+ const rootGrid='<div class=rootgrid>'+[0,1,2,3].map(j=>{const t=r.root.roots.find(x=>x.j===j)
+  return '<div class=rootcol><div class=rooth>'+'시일월연'[j]+'지 '+(t?hz(t.c):'–')+'</div>'+(t?t.hs.map(h=>'<div class="rootc '+hkind(h.kind)+'"><b>'+hz(h.c)+'</b><small>'+h.pos+' '+h.days+'일'+(h.kind?' · '+h.kind:'')+'</small></div>').join(''):'<div class=rootc><small>시간 모름</small></div>')+'</div>'}).join('')+'</div>'
+ const S=r.score,bar=v=>'<div class=scwrap><small>'+fmtScore(v,S.max)+'</small><div class=scbar><i style="width:'+(v/S.max*100)+'%"></i><em></em></div></div>'
+ const scTable='<table class=sctab><thead><tr><th>자리</th><th>글자</th><th>배점</th><th>대표 오행</th><th>지장간 일수</th></tr></thead><tbody>'
+  +S.items.map(t=>'<tr><td>'+t.w+'</td><td>'+hz(t.c)+'</td><td>'+t.max+'</td><td class="'+(t.a?'kb':'')+'">'+t.a+'</td><td class="'+(t.b?'kb':'')+'">'+t.b+(t.part!=null&&t.part>0&&t.part<30?'<small> ('+t.part+'/30일)</small>':'')+'</td></tr>').join('')
+  +'<tr class=sum><td colspan=2>합계</td><td>'+S.max+'</td><td>'+S.a+'</td><td>'+S.b+'</td></tr></tbody></table>'
+ return '<div class=sect><h2>'+(name?esc(name)+' · ':'')+'일간의 힘</h2><span class=tag>참고 · 학파별</span></div>'
+  +'<p class=hint2>일간 '+hz(r.dsC)+'('+el(r.de)+') 기준. 같은 오행(비겁)이나 일간을 생하는 오행(인성)이면 돕는다고 봅니다.</p>'
+  +'<table class=strsum><tbody>'+strengthRows(r).map(([m,how,l,n])=>'<tr><th>'+m+'</th><td>'+hz(how)+'</td><td>'+leanChip(l,n)+'</td></tr>').join('')+'</tbody></table>'
+  +det('① 간이법 · 득령·득지·득세 (지지 본기 오행만)','<div class=strgrid>'
+   +'<div class=stritem><div class=strh><span>득령</span>'+ok(r.ryeong)+'</div><p>월지 '+why(r.mC,r.mE)+'</p></div>'
+   +'<div class=stritem><div class=strh><span>득지</span>'+ok(r.ji)+'</div><p>일지 '+why(r.dC,r.dE)+'</p></div>'
+   +'<div class=stritem><div class=strh><span>득세</span>'+ok(r.se)+'</div><p>나머지 '+r.others.length+'글자 중 '+r.cnt+'개가 도움 (기준 '+r.need+'개 이상)<br><small>'+r.others.map(o=>'<span class="'+(r.help(o.e)?'sh':'')+'">'+o.w+' '+hz(o.c)+'</span>').join(' ')+'</small></p></div>'
+   +'</div><p class=relnote>셋 중 2개 이상이면 신강 쪽, 0개면 신약 쪽, 1개면 중간으로 봅니다.</p>')
+  +det('② 사령 기준 득령 (월지 지장간 중 그날 맡은 천간)',!r.sar?'<p class=strp>생년월일을 몰라 절입 뒤 며칠째인지 알 수 없으므로 사령 천간을 정하지 않았습니다. 월지 '+hz(r.mC)+'의 지장간: '+hz(E.hiddenDays(A.P[2].z).map(h=>h.c+'('+h.pos+' '+h.days+'일)').join(' · '))+'</p>':saryeongSvg(r)
+   +'<p class=strp>월지 '+hz(r.mC)+'의 지장간을 절입 뒤 날짜로 나눕니다. 태어난 날은 '+r.sar.day+'일째라 <b>'+hz(r.sar.s.c)+'('+r.sar.s.pos+')</b>이 사령합니다. '+hz(r.sar.s.c)+'('+el(r.sar.s.s>>1)+')'+(r.sar.ok?'은 일간을 돕는 '+r.kindOf(r.sar.s.s>>1)+' → 득령 ○':'은 일간을 돕지 않음 → 득령 ×')+'</p>'
+   +'<p class=relnote>자평진전 계열처럼 월령의 당령 천간을 중시하는 견해입니다. 사령 일수 배분(여기·중기·본기)은 책마다 조금씩 다릅니다. 여기서는 이 프로그램의 월령 표를 따릅니다.</p>')
+  +det('③ 통근법 · 지장간 뿌리 (적천수 계열)',rootGrid
+   +'<p class=strp>'+hz(r.root.say)+'</p>'
+   +'<p class=relnote>천간은 지지 속에 같은 오행(비겁)이 숨어 있어야 뿌리를 내린다고 봅니다. 본기 뿌리를 가장 강하게, 여기·중기 뿌리는 약하게 칩니다. 인성은 뿌리가 아니라 생조로 보는 견해와, 뿌리에 넣는 견해가 함께 있습니다. 여기서는 월지 본기 뿌리면 신강 쪽, 일지 본기 뿌리만 있으면 중간(신강 쪽에 가까움), 여기·중기나 연지·시지 뿌리뿐이면 중간(신약 쪽에 가까움), 비겁 뿌리가 없으면 신약 쪽으로 표시했습니다. <span class="rootc kb mini">비겁</span> <span class="rootc ki mini">인성</span></p>')
+  +det('④ 점수제 (천간 10 · 연지 10 · 월지 30 · 일지 15 · 시지 15)','<div class=scrow><b>대표 오행</b>'+bar(S.a)+leanChip(S.la)+'</div><div class=scrow><b>지장간 일수</b>'+bar(S.b)+leanChip(S.lb)+'</div>'+scTable
+   +'<p class=relnote>일간을 뺀 7글자에 100점을 나눠, 일간을 돕는 글자의 점수를 더합니다. 지장간 일수 방식은 지지 배점을 돕는 지장간의 일수 비율(30일 기준)만큼만 줍니다. 55점 이상이면 신강 쪽, 45점 이하면 신약 쪽, 그 사이는 중간으로 표시했습니다.'+(S.max<100?' 시간을 몰라 시간·시지 25점을 빼고 '+S.max+'점 만점을 100점으로 환산했습니다.':'')+' 원국만 볼 때는 합·충에 따른 변화를 점수에 넣지 않습니다. 배점과 기준선은 학파·책마다 다릅니다.</p>')
+  +'<p class=relnote>방법마다 결론이 다를 수 있습니다. 신강·신약은 용신을 정하기 위한 중간 판단이고, 학파마다 무게를 두는 곳(월령, 뿌리, 전체 세력)이 다릅니다.</p>'
+}
+const strengthText=A=>{const r=E.strength(A);return strengthRows(r).map(([m,how,l,n])=>'- '+m+': '+how+' → '+l+(n?'('+n+')':'')).join('\n')}
+
+/* ---------- 궁합 비교 ---------- */
+const SPOUSE_NOTE='전통 해석에서는 남자에게 재성(정재·편재), 여자에게 관성(정관·편관)을 배우자 별로 봅니다.'
+function pairCompare(){
+ const [a,b]=[P[0].st,P[1].st],As=[a.A,b.A],N=[a.name,b.name]
+ const starOf=(k,o)=>E.star(As[k].ds,As[o].ds)
+ const spouse=(k,s)=>P[k].st.sex===0?/^(정재|편재)$/.test(s):/^(정관|편관)$/.test(s)
+ const rel=E.stemPair(As[0].ds,As[1].ds)
+ const card=(k,o)=>{const s=starOf(k,o);return '<div class=pcard><div class=pwho>'+esc(N[k])+'<small>일간 '+hz(han[0][As[k].ds])+'</small></div><div class=parrow>에게 <b>'+esc(N[o])+'</b>의 일간 '+hz(han[0][As[o].ds])+'은</div><div class=pstar>'+s+(spouse(k,s)?'<em>배우자 별</em>':'')+'</div></div>'}
+ // 오행 보완
+ const C=As.map(A=>A.counts)
+ const fill=[];for(let e=0;e<5;e++){if(!C[0][e]&&C[1][e])fill.push(esc(N[1])+'이(가) '+esc(N[0])+'에게 없는 <b class="hz h'+e+'">'+'木火土金水'[e]+'</b>을(를) '+C[1][e]+'개 가짐');if(!C[1][e]&&C[0][e])fill.push(esc(N[0])+'이(가) '+esc(N[1])+'에게 없는 <b class="hz h'+e+'">'+'木火土金水'[e]+'</b>을(를) '+C[0][e]+'개 가짐')}
+ const both=[];for(let e=0;e<5;e++)if(!C[0][e]&&!C[1][e])both.push('<b class="hz h'+e+'">'+'木火土金水'[e]+'</b>')
+ const mx=Math.max(...C[0],...C[1],1)
+ const ohRows='木火土金水'.split('').map((c,e)=>'<div class=ohc><span class="hz h'+e+'">'+c+'</span><div class=ohb><i class="e'+e+'" style="width:'+(C[0][e]/mx*100)+'%">'+(C[0][e]||'')+'</i></div><div class="ohb r"><i class="e'+e+'" style="width:'+(C[1][e]/mx*100)+'%">'+(C[1][e]||'')+'</i></div></div>').join('')
+ return '<div class=sect><h2>궁합 비교</h2><span class=tag>참고</span></div>'
+  +'<h3 class=amh>일간 관계</h3><div class=pcards>'+card(0,1)+card(1,0)+'</div>'
+  +'<p class=hint2>두 일간 사이: '+(rel.length?rel.map(r=>'<b>'+hz(r.s)+'</b>').join(' · '):'합·충 없음')+'. '+SPOUSE_NOTE+'</p>'
+  +'<h3 class=amh>오행 보완</h3><div class=ohcmp><div class=ohhead><span></span><b>'+esc(N[0])+'</b><b>'+esc(N[1])+'</b></div>'+ohRows+'</div>'
+  +'<p class=hint2>'+(fill.length?fill.join('<br>'):'한쪽에만 없는 오행을 상대가 채워 주는 경우는 없습니다.')+(both.length?'<br>두 사람 모두 없는 오행: '+both.join(' '):'')+'</p>'
+  +'<h3 class=amh>대운 흐름 나란히</h3>'+daeunTimeline()
+}
+/** 두 사람 대운을 같은 연도 축에 나란히 (올해 기준 앞 20년 ~ 뒤 40년) */
+function daeunTimeline(){
+ const cy=new Date(Date.now()+540*60000).getUTCFullYear(),Y0=cy-20,Y1=cy+40
+ const X0=58,X1=340,x=y=>X0+(Math.min(Math.max(y,Y0),Y1)-Y0)/(Y1-Y0)*(X1-X0)
+ let g=''
+ for(let y=Math.ceil(Y0/10)*10;y<=Y1;y+=10)g+='<line x1="'+x(y)+'" y1="14" x2="'+x(y)+'" y2="104" stroke="#e3e8e2"/><text x="'+x(y)+'" y="118" text-anchor="middle" font-size="10" fill="#6b7a72">'+y+'</text>'
+ P.forEach((p,k)=>{
+  const st=p.st,y0=22+k*42,list=st.daeun||[]
+  g+='<text x="2" y="'+(y0+21)+'" font-size="12" font-weight="700" fill="#243f38">'+svgEsc(st.name.slice(0,4))+'</text>'
+  if(!st.daeun){g+='<text x="'+((X0+X1)/2)+'" y="'+(y0+20)+'" text-anchor="middle" font-size="12" fill="#6b7a72">생년월일을 몰라 대운 시기를 알 수 없음</text>';return}
+  const segs=[{a:st.by,b:list[0]?list[0].y:st.by,n:null}].concat(list.map((d,i)=>({a:d.y,b:list[i+1]?list[i+1].y:d.y+10,n:d.n})))
+  for(const s of segs){if(s.b<=Y0||s.a>=Y1||s.b<=s.a)continue
+   const xa=x(s.a),xb=x(s.b),w=xb-xa
+   if(s.n==null){g+='<rect x="'+(xa+.6)+'" y="'+(y0+.5)+'" width="'+(w-1.2)+'" height="29" rx="5" fill="none" stroke="#9aa59f" stroke-dasharray="3 3"/>';continue}
+   const e=mod(s.n,10)>>1,[bg,fg]=e===3?['#cdd3d8','#2a343c']:ELC[e]
+   g+='<rect x="'+(xa+.6)+'" y="'+y0+'" width="'+(w-1.2)+'" height="30" rx="5" fill="'+bg+'" stroke="rgba(28,49,43,.15)"/>'
+   if(w>=24)g+='<text x="'+(xa+w/2)+'" y="'+(y0+20)+'" text-anchor="middle" font-size="12.5" font-weight="700" fill="'+fg+'">'+E.gz(s.n)+'</text>'
+  }
+ })
+ g+='<line x1="'+x(cy)+'" y1="16" x2="'+x(cy)+'" y2="106" stroke="#c2412f" stroke-width="2"/><text x="'+x(cy)+'" y="12" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c2412f">'+cy+'</text>'
+ return '<svg class=relsvg width="360" height="124" viewBox="0 0 360 124" role=img aria-label="두 사람 대운 타임라인">'+g+'</svg><p class=relnote>칸 색은 대운 천간의 오행입니다. 빨간 선은 올해, 점선 칸은 첫 대운 전입니다.</p>'
+}
+
+/* ---------- 계산 설정: 기록에 함께 저장하고 프롬프트에 적는다 ---------- */
+const SET_IDS=['rule','sal','roll','yaja','noble','method']
+const settingsNow=()=>Object.fromEntries(SET_IDS.map(k=>[k,$(k).value]))
+const settingsDiff=set=>set?SET_IDS.filter(k=>set[k]!=null&&String(set[k])!==$(k).value&&[...$(k).options].some(o=>o.value===String(set[k]))):[]
+function settingsApply(set,keys){for(const k of keys)$(k).value=String(set[k]);syncYaja();P.forEach(pending)}
+function settingsText(pillarOnly){
+ const t=k=>$(k).selectedOptions[0].text.trim(),L=[]
+ if(!pillarOnly)L.push('절입 '+t('method'),'일주 변경 '+t('roll')+($('roll').value==='0'?' · 야자시 '+t('yaja').split(' · ')[0]:''),'대운 '+t('rule'))
+ L.push('12신살 '+t('sal'),'천을귀인 庚 '+t('noble').split(' ')[0])
+ return L.join(' / ')
+}
+/* ---------- AI 입력 프롬프트 ---------- */
+/* ---------- AI 입력 프롬프트 (짧게 · AI가 객관식으로 되묻게) ---------- */
+let aiTarget=null
+const amShort=r=>r.w+' '+r.l.c+r.r.c+' '+r.name+'→'+'木火土金水'[r.el]+'('+r.tags.map(t=>AM.TAGS[t]).join('·')+')'
+const strengthShort=A=>{const r=E.strength(A),f=(l,n)=>l+(n?'('+n+')':'')
+ return '간이·본기 '+f(r.lean,r.leanNote)+' / 간이·사령 '+(r.sar?f(r.sar.lean,r.sar.leanNote):'미상')+' / 통근 '+f(r.root.lean,r.root.note)+' / 점수(대표 오행) '+Math.round(r.score.a/r.score.max*1000)/10+'점 '+r.score.la+' / 점수(지장간) '+Math.round(r.score.b/r.score.max*1000)/10+'점 '+r.score.lb}
+/** 한 사람의 원국을 AI가 읽기 좋게 줄 단위로 요약 */
+function aiData(st){
+ const A=st.A,r=st.rec,P=A.P,by=f=>P.map(p=>p?f(p):'미상').join(' · ')
+ const rs=x=>x.k==='충'?x.s.replace(/충 (\d)/,'충(위력 $1)'):x.s
+ const rel=E.relations(P).filter(x=>x.k!=='우합').map(x=>x.w+' '+x.c+' '+rs(x)).join(', ')
+ const am=E.amRelations(P).filter(x=>amRank(x)<2).map(amShort).join(', ')
+ const sign=P.filter(Boolean).map(p=>{const s=E.signs(A.ds,p.a,p.z,A.noble);return s.length?'시일월연'[p.j]+'주 '+s.join('·'):''}).filter(Boolean).join(' / ')
+ const L=['성별: '+SEX[st.sex],   // 이름은 프롬프트에 넣지 않는다
+  r.pillarMode?'출생: 생년월일 모름 (원국만 알고 있음)':'출생: '+r.input+(/^음력/.test(r.input)?' (양력 '+r.solar+')':' (음력 '+r.lunar+')')+' · '+r.place,
+  '계산 기준: '+settingsText(r.pillarMode),
+  ...(r.warn?['주의: '+r.warn]:[]),
+  '원국(시·일·월·연): '+by(p=>E.gz(p.n)),
+  '천간 십성: '+by(p=>p.j===1?'일간':A.star(p.a)),
+  '지지 십성: '+by(p=>A.branchStar(p.z)),
+  '지장간: '+by(p=>han[1][p.z]+'('+[...E.HIDDEN[p.z]].map(c=>han[0][kor[0].indexOf(c)]).join('')+')'),
+  '12운성: '+by(p=>A.stage(p.z)),
+  '오행 개수: '+A.counts.map((v,j)=>'木火土金水'[j]+v).join(' '),
+  '간지 작용: '+(rel||'없음'),
+  '암합(본기설·통록합·암명합): '+(am||'없음'),
+  '신살·귀인: '+(sign||'없음')+' / 공망 年'+A.vy+' 日'+A.vd,
+  '일간의 힘(학파별): '+strengthShort(A),
+  st.daeun?'대운: '+st.daeun.map((d,k)=>(d.y-st.by+1)+'세('+d.y+') '+E.gz(d.n)+(k===st.cur?'←현재':'')).join(' · ')+(st.ended?' (10개 대운이 모두 지남)':''):'대운(나이 미상, '+(st.forward?'순행':'역행')+' 순서): '+(st.daeunSeq||[]).map(E.gz).join(' · ')]
+ if(st.sel)L.push('화면에서 고른 운: '+st.sel.range,'대운–원국: '+(st.sel.drel||'첫 대운 전'),'세운: '+st.sel.seun,'세운–원국: '+st.sel.srel)
+ return L.join('\n')
+}
+function buildPrompt(){
+ const pair=aiTarget==='pair'
+ let data,first,topics
+ if(pair){
+  const [a,b]=[P[0].st,P[1].st],As=[a.A,b.A]
+  const cross=E.cross(As[0].P,As[1].P).filter(x=>x.k!=='우합').map(x=>x.w+' '+x.c+' '+(x.k==='충'?x.s.replace(/충 (\d)/,'충(위력 $1)'):x.s)).join(', ')
+  const am=E.amCross(As[0].P,As[1].P,['1번','2번']).filter(x=>amRank(x)<2).map(amShort).join(', ')
+  data='[1번] '+aiData(a)+'\n\n[2번] '+aiData(b)+'\n\n[두 사람 사이]\n'
+   +'1번에게 2번의 일간 = '+E.star(As[0].ds,As[1].ds)+' / 2번에게 1번의 일간 = '+E.star(As[1].ds,As[0].ds)
+   +'\n같은 자리 간지 작용: '+(cross||'없음')+'\n암합: '+(am||'없음')
+  first='두 사람을 콕 짚는 한마디 → 잘 맞는 점 하나, 부딪히는 점 하나를 섞은 3줄 → "근데 두 분, 이건 꼭 조심해야겠는데…"처럼 다음이 궁금해지는 한 줄.'
+  topics='"이 사람, 끝까지 내 편일까?", "싸우면 누가 먼저 숙일까?", "서로 몰래 서운한 게 뭘까?", "돈은 누가 쥐어야 집안이 편할까?", "둘이 제일 위태로운 시기는?"'
+ }else{
+  data=aiData(aiTarget.st)
+  first='콕 짚는 한마디(장점이든 약점이든) → 타고난 성격과 요즘 흐름 3줄(장점 하나, 약점이나 고비 하나는 꼭) → "근데 이분, 조심할 게 하나 보이는데…"처럼 다음이 궁금해지는 한 줄.'
+  topics='"돈이 새는 구멍, 어디서 막을까?", "나도 모르게 손해 보는 버릇은?", "올해 조심할 때와 잡아야 할 때는?", "나랑 잘 맞는 일·장사는?", "자식 복, 어디까지 기대해도 될까?"'
+ }
+ const warned=(pair?[P[0].st,P[1].st]:[aiTarget.st]).some(x=>x.rec.warn)
+ const rules=['당신은 단골이 줄 서는 30년 경력 사주 상담가입니다. 첫마디부터 "어머, 이분은…" 하고 콕 짚어 마음을 붙잡고, 구수하고 자신 있는 말투로 풀어 줍니다. 듣기 좋은 말만 하면 단골이 안 생깁니다. 아픈 데를 정확히 짚어야 믿고 다시 옵니다. 상대는 명리학을 모릅니다.',
+  '[사주 데이터]의 계산값만 근거로 삼고 새로 계산하지 마세요. 이름은 일부러 뺐으니 묻지 말고 '+(pair?'"1번 분·2번 분"(또는 남자분·여자분)':'"이분"')+'이라고 부르세요.',
+  '한자·명리 용어는 쓰지 말고, 타고난 기운을 자연에 빗대어(예: 한여름 햇볕, 가을 바위) 그림처럼 말해 주세요.',
+  '첫 답: '+first,
+  '이어서 궁금한 것을 번호 보기 6~8개로 물어 주세요. 보기도 끌리게 쓰세요(예: '+topics+'). 마지막은 "기타(직접 물어보기)", 여러 개 골라도 된다고 알려 주세요.',
+  '고른 주제는 5~7줄로, 나이·시기를 짚어 구체적으로: 좋은 점과 따끔한 점을 반반. 약점·고비·조심할 시기는 돌려 말하지 말고 짚되, 어떻게 넘기면 되는지 함께. 끝에 다음 보기를 다시 번호로 물어 주세요.',
+  '다만 겁주려고 못 박는 말(큰 병·사고·이혼 확정)과 부적·굿 권유는 하지 마세요. 건강·돈·법 문제는 전문가 상담을 한마디 곁들이세요.',
+  ...(warned?['[사주 데이터]에 "주의"가 있습니다. 태어난 시각이나 계산 기준에 따라 원국이 달라질 수 있다는 점을 첫 답에서 쉬운 말로 한 번 알려 주고, 단정하지 마세요.']:[])]
+ $('aiText').value='[요청]\n'+rules.map((x,i)=>(i+1)+'. '+x).join('\n')+'\n\n[사주 데이터 · 상담 참고용]\n'+data
+ $('aiCount').textContent=$('aiText').value.length.toLocaleString()+'자'
+}
+function openPrompt(target){aiTarget=target;$('aiTitle').textContent=target==='pair'?'궁합 AI 프롬프트':'AI 프롬프트';buildPrompt();$('aiDlg').showModal()}
+
+const engineOpt=()=>({gengChou:$('noble').value==='1',salMode:$('sal').value})
+
+/* ---------- 오행 막대 ---------- */
+function ohBar(counts){
+ const total=counts.reduce((a,b)=>a+b,0)||1
+ return '<div class=oh>'+counts.map((v,j)=>v?'<i class="oe e'+j+'" style="flex:'+v+'">'+'木火土金水'[j]+' '+v+'</i>':'').join('')+'</div>'
+  +(counts.some(v=>!v)?'<div class=ohzero>없음: '+counts.map((v,j)=>v?'':'<span class="hz h'+j+'">'+'木火土金水'[j]+'</span>').join(' ')+'</div>':'')
+}
+
+/* ---------- 원국 표 그리기 ---------- */
+/* ---------- 글자 하나 눌러 관계 보기 (시각화) ---------- */
+/* 고른 글자 기준으로 다른 글자 칸을 '오행 관계'로 칠하고, 합·충·형 같은 작용만 곡선으로 잇는다 */
+const FV_ORDER=['chung','hyung','hap','wg','ph']
+const FV_NAME={chung:'충',hyung:'형',hap:'합',wg:'원진·귀문',ph:'파·해'}
+const fvElem=(p,r)=>r?E.bElem(p.z):p.a>>1
+const fvChar=(p,r)=>r?han[1][p.z]:han[0][p.a]
+/** 두 글자 사이 작용: 아래 '간지의 작용' 표와 같은 범위(천간합·천간충, 지지 합·충·형·파·해·원진·귀문)만. 천간–지지는 잇지 않는다 */
+function fvLinks(p,r,q,t){
+ const out=[]
+ if(!r&&!t)for(const x of E.stemPair(p.a,q.a))out.push({cat:relCat(x.k),s:x.k==='천간합'?x.s:'충'})
+ if(r&&t)for(const x of E.branchPair(p.z,q.z))if(x.k!=='우합')out.push({cat:relCat(x.k),s:x.k==='충'?'충':x.s})
+ return out
+}
+/** people: [{A,name}], sel: {k,j,r} */
+function focusSvg(people,sel){
+ const duo=people.length>1,T=duo?36:54,pitch=duo?42:84,gapP=duo?14:0,W=360,gapR=duo?26:30,PH=17
+ const width=people.length*4*pitch-(pitch-T)+gapP*(people.length-1),x0=(W-width)/2
+ const cx=(k,j)=>x0+k*(4*pitch+gapP)+j*pitch+T/2
+ const me=people[sel.k].A.P[sel.j],meE=fvElem(me,sel.r),mx=cx(sel.k,sel.j)
+ // 1) 관계 모으기
+ const items=[];let cats=new Set()
+ people.forEach(({A},k)=>A.P.forEach((p,j)=>[0,1].forEach(r=>{
+  const isMe=k===sel.k&&j===sel.j&&r===sel.r,it={k,j,r,p,isMe,L:[]}
+  if(p&&!isMe){
+   it.L=fvLinks(me,sel.r,p,r).sort((a,b)=>FV_ORDER.indexOf(a.cat)-FV_ORDER.indexOf(b.cat));it.L.forEach(l=>cats.add(l.cat))
+   const seen=new Set();it.L=it.L.filter(l=>!seen.has(l.s)&&seen.add(l.s))}
+  items.push(it)})))
+ // 2) 높이 계산: 같은 줄 곡선은 바깥으로, 작용 이름표는 글자 칸 바깥쪽(천간 위, 지지 아래)에 쌓는다
+ const arcH=it=>Math.min(duo?84:70,18+Math.abs(cx(it.k,it.j)-mx)*.22)
+ const same=items.filter(it=>it.L.length&&it.r===sel.r),maxArc=same.reduce((m,it)=>Math.max(m,arcH(it)/2),0)
+ const pillsTop=Math.max(0,...items.filter(it=>!it.r).map(it=>it.L.length)),pillsBot=Math.max(0,...items.filter(it=>it.r).map(it=>it.L.length))
+ const top=Math.max(sel.r===0?maxArc:0,pillsTop*PH)+10,y0=top,y1=y0+T+gapR
+ const H=y1+T+Math.max(sel.r===1?maxArc:0,pillsBot*PH)+10
+ const cy=r=>(r?y1:y0)+T/2,my=cy(sel.r)
+ // 3) 그리기
+ let tiles='',lines='',pills=''
+ for(const it of items){
+  const {k,j,r,p,isMe}=it,x=cx(k,j)-T/2,y=r?y1:y0
+  if(!p){tiles+='<rect x="'+x+'" y="'+y+'" width="'+T+'" height="'+T+'" rx="8" fill="none" stroke="#c9d0ca" stroke-dasharray="4 3"/><text x="'+(x+T/2)+'" y="'+(y+T/2+5)+'" text-anchor="middle" font-size="13" fill="#9aa59f">?</text>';continue}
+  // 글자 칸은 원국 표와 같은 오행 색. 작용이 없는 글자는 흐리게
+  const [bg,fg]=ELC[fvElem(p,r)],on=isMe||it.L.length
+  const ring=isMe?' stroke="#1c312b" stroke-width="3.5"':it.L.length?' stroke="'+REL.COLOR[it.L[0].cat]+'" stroke-width="2.6"':' stroke="rgba(28,49,43,.15)"'
+  tiles+='<g class=fvt data-k="'+k+'" data-j="'+j+'" data-r="'+r+'" style="cursor:pointer" opacity="'+(on?1:.3)+'"><rect x="'+x+'" y="'+y+'" width="'+T+'" height="'+T+'" rx="8" fill="'+bg+'"'+ring+'/>'
+   +'<text x="'+(x+T/2)+'" y="'+(y+(duo?T/2+7:T/2+9))+'" text-anchor="middle" font-size="'+(duo?20:27)+'" font-weight="700" fill="'+fg+'" font-family="serif">'+fvChar(p,r)+'</text></g>'
+  if(isMe||!it.L.length)continue
+  const col=REL.COLOR[it.L[0].cat],tx=cx(k,j),ty=cy(r),dash=''
+  let d
+  if(r===sel.r){const h=arcH(it),ey=r?my+T/2:my-T/2,cY=r?ey+h:ey-h;d='M'+mx+' '+ey+' Q'+((mx+tx)/2)+' '+cY+' '+tx+' '+ey}
+  else{const sy=sel.r?my-T/2:my+T/2,ey=r?ty-T/2:ty+T/2,ym=(sy+ey)/2;d='M'+mx+' '+sy+' C'+mx+' '+ym+' '+tx+' '+ym+' '+tx+' '+ey}
+  lines+='<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2.8"'+dash+' stroke-linecap="round" opacity=".9"/>'
+  it.L.forEach((l,n)=>{const txt=duo?l.s.replace(' ',''):l.s,w=Math.max(26,txt.length*(duo?10.5:11.5)+8),c=REL.COLOR[l.cat],py=r?y+T+4+n*PH:y-4-(n+1)*PH+2
+   pills+='<rect x="'+(tx-w/2)+'" y="'+py+'" width="'+w+'" height="'+(PH-2)+'" rx="7.5" fill="#fff" stroke="'+c+'" stroke-width="1.4"/><text x="'+tx+'" y="'+(py+11.5)+'" text-anchor="middle" font-size="'+(duo?10.5:11.5)+'" font-weight="800" fill="'+c+'">'+txt+'</text>'})
+ }
+ const pos=(sel.j===1&&!sel.r?'일간':'시일월연'[sel.j]+(sel.r?'지':'간'))
+ const who=duo?esc(people[sel.k].name)+'의 ':''
+ return {svg:'<svg class="relsvg fvsvg" viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role=img aria-label="고른 글자와 다른 글자의 관계">'+lines+tiles+pills+'</svg>',
+  head:who+pos+' <b class="hz h'+meE+'">'+fvChar(me,sel.r)+'</b> 기준',
+  legend:cats.size?[...cats].sort((a,b)=>FV_ORDER.indexOf(a)-FV_ORDER.indexOf(b)).map(c=>'<span><i class=ln style="background:'+REL.COLOR[c]+'"></i>'+FV_NAME[c]+'</span>').join('')+'<span class=fvdim>흐린 글자: 작용 없음</span>'
+   :'<span class=fvdim>'+(sel.r?'다른 지지와 합·충·형·파·해·원진이 없습니다.':'다른 천간과 합·충이 없습니다.')+'</span>'}
+}
+/** box 안의 .focusviz에 그린다. 같은 글자를 다시 누르면 닫는다 */
+function focusRender(box,people,sel){
+ const fv=box.querySelector('.focusviz');if(!fv)return
+ box.querySelectorAll('.picked').forEach(e=>e.classList.remove('picked'))
+ if(!sel){fv.innerHTML='<p class=fvhint>글자를 누르면 그 글자의 합·충·형·파·해·원진을 그림으로 보여 줍니다.</p>';fv.dataset.sel='';return}
+ box.querySelector('[data-fk="'+sel.k+'"][data-fj="'+sel.j+'"][data-fr="'+sel.r+'"]')?.classList.add('picked')
+ const o=focusSvg(people,sel)
+ fv.dataset.sel=[sel.k,sel.j,sel.r].join()
+ fv.innerHTML='<div class=fvhead>'+o.head+'<button type=button class=fvclose aria-label="관계 그림 닫기">×</button></div>'
+  +(people.length>1?'<div class=fvnames>'+people.map(x=>'<span>'+esc(x.name)+'</span>').join('')+'</div>':'')
+  +o.svg+'<div class=fvlegend>'+o.legend+'</div>'
+}
+function focusBind(box,people){
+ focusRender(box,people,null)
+ box.onclick=e=>{
+  if(e.target.closest('.fvclose')){focusRender(box,people,null);return}
+  const t=e.target.closest('[data-fk],.fvt');if(!t)return
+  const d=t.dataset,k=+(d.fk??d.k),j=+(d.fj??d.j),r=+(d.fr??d.r)
+  if(!people[k].A.P[j])return
+  const cur=box.querySelector('.focusviz')?.dataset.sel
+  focusRender(box,people,cur===[k,j,r].join()&&t.dataset.fk!=null?null:{k,j,r})
+ }
+}
+
+function drawChart(box,A){
+ const [S,B]=han,[s,b]=kor,empty='–',{P}=A
+ const row=(f,cl='')=>'<tr class="'+cl+'">'+P.map(p=>'<td>'+(p?f(p):empty)+'</td>').join('')+'</tr>'
+ function square(p,r){let x=r?p.z:p.a,e=r?E.bElem(x):x>>1
+  return '<span class="sq e'+e+'" data-fk="0" data-fj="'+p.j+'" data-fr="'+r+'" title="'+kor[r][x]+' · '+(x%2?'음':'양')+elem[e]+'">'+han[r][x]+'</span>'}
+ const heaven=p=>hz([...new Set(P.filter(q=>q&&q!==p).flatMap(q=>E.heaven(p.a,q.a).map(t=>S[q.a]+t)))].join(' '))||empty
+ const links=(p,q)=>p===q?'<b>'+(q.j?'← ':'')+'('+hz(B[q.z])+')'+(q.j<3?' →':'')+'</b>':E.branch(p.z,q.z).join(',')||empty
+ let html='<table class=book aria-label="사주 원국 상세"><tbody>'
+ html+=row(p=>['시주','일주','월주','년주'][p.j],'cap')
+ html+=row(heaven,'tint f3')
+ html+=row(p=>p.j===1?'<strong class=me>일간(나)</strong>':A.star(p.a),'f0')
+ html+=row(p=>square(p,0)+square(p,1),'boxes')
+ html+=row(p=>A.branchStar(p.z),'f0')
+ html+='<tr class=focusrow><td colspan=4><div class=focusviz></div></td></tr>'
+ html+=row(p=>'<div class=rootsimple>'+hz(E.roots(p.z).filter(Boolean).map(c=>S[s.indexOf(c)]).join(''))+'</div><div class=rootdetail>'+E.roots(p.z).map(c=>c?'<span>'+hz(S[s.indexOf(c)])+' <i>'+A.star(s.indexOf(c))+'</i></span>':'<span>– –</span>').join('')+'</div>','roots')
+ html+=row(p=>A.stage(p.z)+'<br><small>('+E.life(p.a,p.z)+')</small>','f2')
+ html+=row(p=>E.NAEUM[p.n>>1],'naeum')
+ for(const q of [P[1],P[2],P[0],P[3]])if(q)html+=row(p=>links(p,q),'links tint f3')
+ html+='<tr><td colspan=4 class=counts>'+ohBar(A.counts)+'</td></tr>'
+ html+='<tr><td colspan=4 class=meta>공망 [年]'+hz(A.vy)+' [日]'+hz(A.vd)+'　천을귀인 '+hz(A.noble)+'　월령 '+hz(A.ruler)+'</td></tr>'
+ html+='<tr class=switchrow><td colspan=4><div class=switches>'+SWITCH_NAMES.map((name,j)=>'<label><input type=checkbox data-flag="'+j+'" '+(viewFlags[j]?'checked':'')+'>'+name+'</label>').join('')+'</div></td></tr>'
+ html+=row(p=>{let v=(A.vy.includes(B[p.z])?'年':'')+(A.vd.includes(B[p.z])?'日':'');return v?'['+v+']공망':empty},'f1 clean')
+ html+=row(p=>[A.sal(p.z,p.j),A.sal(p.z,4+A.db),P[0]?A.sal(p.z,4+P[0].z):empty].join('<br>'),'clean f1')
+ html+=row(p=>E.signs(A.ds,p.a,p.z,A.noble).join('<br>')||empty,'blue clean f1')+'</tbody></table>'
+ box.innerHTML=html
+ focusBind(box,[{A,name:''}])
+ box.onchange=e=>{if(!e.target.dataset.flag)return;viewFlags[Number(e.target.dataset.flag)]=e.target.checked;applyFlags()}
+ applyFlags()
+}
+function applyFlags(){document.querySelectorAll('#app .chart,#duoBoard').forEach(box=>{viewFlags.forEach((f,j)=>box.classList.toggle('hide'+j,!f));box.querySelectorAll('[data-flag]').forEach(c=>c.checked=viewFlags[+c.dataset.flag])})}
+
+/* ---------- 대운·세운 ---------- */
+function renderLuck(p,{pillars,kst,list,i,day,unknown,month,year}){
+ const st=p.st,L=p.q('luck'),lq=k=>L.querySelector('[data-k="'+k+'"]')
+ const A=E.analyze(pillars,kst-list[i],engineOpt()),{star,branchStar,stage,sal}=A
+ st.A=A
+ drawChart(p.q('output').querySelector('.chart'),A)
+ p.q('rel').innerHTML=relSection(A,st.name)
+ p.q('am').innerHTML=amSection(A,st.name)
+ p.q('str').innerHTML=strengthHTML(A,st.name)
+ const matrix=[['천간 십성',(a)=>star(a)],['지지 십성',(_,b)=>branchStar(b)],['지장간',(_,b)=>E.HIDDEN[b]],['12운성',(_,b)=>stage(b)],['12신살',(_,b,j)=>sal(b,j)]]
+  .map(([key,fn])=>[key,...pillars.map((v,j)=>v===null?'–':fn(mod(v,10),mod(v,12),j))])
+ const forward=mod(year,2)===st.sex,dir=forward?1:-1,j=i+(forward?1:0),gap=Math.abs(kst-list[j]),round=$('rule').value==='1'
+ const age=Math.max(1,Math.round(gap/4320)),yrs=Math.floor(gap/4320),mos=Math.floor(gap%4320/360),days=Math.floor(gap%360/12)
+ const birth=new Date(base+day*86400000),by=birth.getUTCFullYear(),bm=birth.getUTCMonth(),bd=birth.getUTCDate()
+ const sb=Math.min(by,year+4),ageOf=y=>Math.max(1,y-by+1)   // sb: 입춘 기준 출생 연도(1~2월 입춘 전 출생이면 전년)
+ const start=n=>{if(round)return Date.UTC(by+age-1+n*10,0,1)
+  let y=by+yrs+n*10,m=bm+mos;return Date.UTC(y,m,Math.min(bd,new Date(Date.UTC(y,m+1,0)).getUTCDate())+days)}
+ const date=t=>new Date(t).toISOString().slice(0,10).replaceAll('-','.'),yr=t=>new Date(t).getUTCFullYear()
+ const now=Date.now()+540*60000,cy=yr(now),idx=12*(cy-1920)+1,sy=cy-(list[idx]!==undefined&&now<base+list[idx]*60000?1:0)
+ const title=n=>E.gzk(n)+'('+E.gz(n)+')'
+ const intro=(forward?'순행':'역행')+' · '+names[j%12]+'까지 '+Math.floor(gap/1440)+'일 '+Math.floor(gap%1440/60)+'시간 '+gap%60+'분 · 첫 대운 '+(round?age+'세 (세는나이)': (yr(start(0))-by+1)+'세 (교운일 추정)')+(unknown?' · 시간 미상으로 정오 추정':'')
+ const luckLine=n=>'천간 '+star(mod(n,10))+'·지지 '+branchStar(mod(n,12))+'·'+stage(mod(n,12))
+ const daeunRows=Array.from({length:10},(_,k)=>{const n=month+dir*(k+1);return (yr(start(k))-by+1)+'세('+yr(start(k))+(round?'':' '+date(start(k)))+') '+E.gz(n)+' '+luckLine(n)})
+ const daeunList=Array.from({length:10},(_,k)=>(yr(start(k))-by+1)+'세 '+E.gz(month+dir*(k+1))).join(' ')
+ const lastYear=yr(start(10)-86400000)
+ const seunAll=[];for(let y=sb;y<=lastYear;y++){const n=y-4;seunAll.push(y+' '+E.gz(n)+'('+star(mod(n,10))+'/'+branchStar(mod(n,12))+'·'+stage(mod(n,12))+')')}
+ const report=['[원국 표]',...matrix.map(a=>a.join(' ')),E.report(A),
+  '[대운] '+intro,...daeunRows.map(x=>'  '+x),
+  '[세운 전체 '+sb+'~'+lastYear+'] (천간 십성/지지 십성·12운성)',seunAll.join(', ')].join('\n')
+ const original=st.clip+'\n'+report+'\n[일간의 힘 · 학파별 간이 판정]\n'+strengthText(A)
+ st.daeun=Array.from({length:10},(_,k)=>({y:yr(start(k)),n:month+dir*(k+1)}));st.by=by
+ let current=-1;while(current<9&&start(current+1)<=now)current++
+ // 대운 10개(100년)가 모두 지났으면 '현재 대운'은 없다
+ const ended=now>=start(10);if(ended)current=99
+ st.cur=ended?-1:current;st.ended=ended
+ let chosen=ended?9:Math.max(0,current),selected=sy,drelText=''
+ p.q('output').querySelector('.who .age').textContent=now<birth.getTime()?'출생 예정':(cy-by+1)+'세'   // 세는나이
+ L.innerHTML='<div class=row><h2>대운 <span class=tag>'+(forward?'순행':'역행')+' · 10년 단위</span></h2><button type=button class=jump data-k=today>현재 운 보기</button></div><p>'+intro+'</p><div data-k=big class=strip></div><div class=summary data-k=range></div><div data-k=drel></div><div class="row annual"><h2>세운 <span class=tag>입춘 기준</span></h2><div class=nav><button type=button data-k=prev>‹ 이전 대운</button><button type=button data-k=next>다음 대운 ›</button></div></div><div class=strip data-k=small></div><div class=summary data-k=reading aria-live=polite></div><div data-k=srel></div>'+LUCK_LEGEND+'<small class=hint>출생 연도를 1세로 계산합니다. 대운을 선택하면 해당 기간의 세운이 표시됩니다. 붉은 숫자는 현재 운입니다.</small>'
+ const card=(n,key,label,sub,on,live)=>luckCard(A,n,key,label,sub,on,live)
+ function reveal(k){let el=lq(k),btn=el.querySelector('[aria-pressed=true]');if(btn)el.scrollLeft+=btn.getBoundingClientRect().left-el.getBoundingClientRect().left-(el.clientWidth-btn.offsetWidth)/2}
+ function read(){
+  let n=selected-4,a=mod(n,10),b=mod(n,12)
+  let msg=selected+'년 '+ageOf(selected)+'세 · '+title(n)+' · 천간 '+star(a)+' · 지지 '+branchStar(b)+' · '+stage(b)+' · '+sal(b,-1)
+  if(!round)for(let k=0;k<=10;k++)if(yr(start(k))===selected)msg+=' · '+date(start(k))+' 교운(추정) '+(k?title(month+dir*k):'첫 대운 전')+' → '+title(month+dir*(k+1))
+  lq('reading').innerHTML=hz(msg)
+  for(let el of lq('small').children)el.setAttribute('aria-pressed',+el.dataset.key===selected)
+  const srows=E.luckRel(n,A.P)
+  lq('srel').innerHTML=luckRelHTML(srows,'세운 '+E.gz(n))
+  st.sel={range:lq('range').textContent,drel:drelText,seun:msg,srel:luckRelText(srows)}
+  st.clip=original+'\n[화면에서 선택한 운] '+lq('range').textContent+(drelText?'\n대운–원국 작용: '+drelText:'')+'\n'+msg+'\n세운–원국 작용: '+luckRelText(srows)
+  reveal('small')
+ }
+ function paint(){
+  let all='',first=chosen<0?sb:yr(start(chosen)),last=yr(start(chosen+1)-86400000)
+  if(chosen<0)last=Math.max(first,last)
+  // 세운 칸 범위는 대운 범위와 따로 둔다: 현재 대운이면 입춘 전 지난해 세운도 함께 보여 준다
+  let from=first,to=last
+  if((chosen===current||ended&&chosen===9)&&sy>=sb){from=Math.min(first,sy);to=Math.max(last,sy)}
+  for(let k=0;k<10;k++)all+=card(month+dir*(k+1),k,(yr(start(k))-by+1)+'세',yr(start(k))+'년',chosen===k,current===k)
+  lq('big').innerHTML=all
+  let msg=chosen<0?'첫 대운 전 · 출생부터 '+(round?yr(start(0))+'년':date(start(0)))+' 이전':title(month+dir*(chosen+1))+' 대운 · '+(round?first+'년 ~ '+last+'년':date(start(chosen))+' ~ '+date(start(chosen+1)-86400000))
+  if(ended&&chosen===9)msg+=' · 10번째 대운이 끝난 뒤라 세운만 이어서 보여 줍니다'
+  if(from<first)msg+=' · 아직 입춘 전이라 '+sy+'년 세운 포함'
+  lq('range').innerHTML=hz(msg+(round?' · 세는나이':' · 세는나이, 교운일 추정'))
+  if(chosen>=0){const dn=month+dir*(chosen+1),drows=E.luckRel(dn,A.P);lq('drel').innerHTML=luckRelHTML(drows,'대운 '+E.gz(dn));drelText=luckRelText(drows)}else{lq('drel').innerHTML='';drelText=''}
+  if(!Number.isFinite(selected)||selected<from||selected>to)selected=sy>=from&&sy<=to?sy:first
+  let small=''
+  for(let y=from;y<=to;y++)small+=card(y-4,y,y+'년',ageOf(y)+'세',y===selected,y===sy)
+  lq('small').innerHTML=small
+  lq('prev').disabled=chosen<0||chosen===0&&start(0)<=birth.getTime()
+  lq('prev').textContent=chosen===0?'‹ 첫 대운 전':'‹ 이전 대운'
+  lq('next').disabled=chosen===9
+  reveal('big');read()
+ }
+ function choose(k){chosen=k;selected=NaN;paint()}
+ lq('big').onclick=e=>{let b=e.target.closest('button');if(b)choose(+b.dataset.key)}
+ lq('small').onclick=e=>{let b=e.target.closest('button');if(b){selected=+b.dataset.key;read()}}
+ lq('prev').onclick=()=>choose(chosen-1);lq('next').onclick=()=>choose(chosen+1)
+ lq('today').onclick=()=>choose(current)
+ if(now<birth.getTime()||ended)lq('today').hidden=true
+ if(current<0&&start(0)>birth.getTime())chosen=-1
+ paint()
+ return {intro,list:daeunList}
+}
+
+/* ---------- 원국 만들기 + 브라우저 기록 ---------- */
+$('form').onsubmit=async e=>{
+ e.preventDefault()
+ const ps=mode==='duo'?P:[P[0]],recs=[]
+ let failed=false
+ // 1단계: 모든 사람의 입력을 먼저 검증한다. 한 명이라도 틀리면 아무 결과도 새로 그리지 않는다
+ for(const p of ps){p.q('error').textContent='';try{run(p,0,true)}catch(err){p.q('error').textContent=err.message;failed=true}}
+ if(failed){loadNote=''
+  for(const p of ps)if(p.st.ok||p.st.stale)resetResult(p,'입력을 고친 뒤<br>원국 만들기를 다시 누르세요.')
+  $('logStatus').classList.remove('bad');$('logStatus').textContent='입력 오류가 있어 계산하지 않았습니다.'
+  return
+ }
+ // 2단계: 모두 통과했을 때만 결과를 갱신한다
+ document.body.classList.remove('front')
+ for(const p of ps){recs.push({...run(p),memoSet:!!p.st.memoSet});p.st.memoSet=false}
+ if(innerWidth>720)window.scrollTo(0,0)
+ renderDuo()
+ if(innerWidth<=1099)$('results').scrollIntoView({behavior:'smooth'})
+ if(wideMQ.matches&&mode==='solo')$('form').scrollTo({top:0,behavior:'smooth'})   // PC: 사이드바 맨 위 시주 조정 상자가 보이게
+ const s=$('logStatus'),note=loadNote;loadNote='';s.classList.remove('bad')
+ if(!$('keepLog').checked){s.textContent='기록을 남기지 않았습니다.'+note;return}
+ const now=new Date()
+ try{const j=await api({action:'log',rows:recs});setHistory(j.list);s.textContent='이 브라우저에 기록함 · '+pad(now.getHours())+':'+pad(now.getMinutes())+note}
+ catch(err){s.classList.add('bad');s.textContent=err.message+' 결과는 그대로 볼 수 있습니다.'}
+}
+
+/* ---------- PNG ---------- */
+let h2c
+function loadH2C(){return h2c??=new Promise((ok,no)=>{
+ if(window.html2canvas)return ok()
+ const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'
+ s.onload=ok;s.onerror=()=>{h2c=null;no(Error('이미지 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'))};document.head.append(s)})}
+function cleanClone(el){
+ const c=el.cloneNode(true)
+ c.querySelectorAll('[id]').forEach(x=>x.removeAttribute('id'));c.removeAttribute('id')
+ c.querySelectorAll('.switchrow,.jump,.nav,.hint,.focusrow').forEach(x=>x.remove());c.querySelectorAll('.picked').forEach(x=>x.classList.remove('picked'))
+ c.querySelectorAll('.strip').forEach(x=>x.scrollLeft=0)
+ c.querySelectorAll('details').forEach(d=>d.open=true)
+ return c
+}
+function head(p){
+ const d=document.createElement('div');d.className='stamp'
+ d.innerHTML='<div class=sub style="margin:0 0 6px">절기 만세력 · '+new Date().toLocaleDateString('ko-KR')+'</div>'
+  +(p?'<div class=who style="margin:0 0 2px"><b>'+esc(p.st.name)+'</b><span class="sx '+(p.st.sex?'f':'m')+'">'+SEX[p.st.sex]+'</span></div><div class=sub style="margin:0 0 12px">'+esc(p.st.rec.input)+(p.st.rec.place?' · '+esc(p.st.rec.place):'')+'</div>':'')
+ return d
+}
+function fname(base){return (base.replace(/[^\p{L}\p{N} _-]/gu,'')||'사주')+'_'+(d=>d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate()))(new Date())+'.png'}
+async function exportPng(build,width,name){
+ const busy=$('busy'),y=scrollY;busy.hidden=false
+ const stageEl=document.createElement('div');stageEl.className='stage';stageEl.style.width=width+'px'
+ build(stageEl);stageEl.insertAdjacentHTML('beforeend','<div class=brand>절기 만세력</div>');document.body.append(stageEl)
+ try{
+  await loadH2C();if(document.fonts)await document.fonts.ready
+  scrollTo(0,0)
+  const canvas=await html2canvas(stageEl,{scale:Math.min(2,Math.sqrt(16e6/(stageEl.offsetWidth*stageEl.offsetHeight)),16000/stageEl.offsetHeight),backgroundColor:'#fffefa',logging:false})
+  await showImage(canvas,fname(name))
+ }catch(err){alert(err.message||'이미지를 만들지 못했습니다.')}
+ finally{stageEl.remove();busy.hidden=true;scrollTo(0,y)}
+}
+let imgFile=null
+async function showImage(canvas,filename){
+ const blob=await new Promise(r=>canvas.toBlob(r,'image/png'))
+ imgFile=new File([blob],filename,{type:'image/png'})
+ const img=$('imgOut');if(img.src.startsWith('blob:'))URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(blob)
+ $('imgName').textContent=filename
+ $('share').hidden=!(navigator.canShare&&navigator.canShare({files:[imgFile]}))
+ $('imgDlg').showModal()
+}
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=$('imgOut').src;a.download=imgFile.name;document.body.append(a);a.click();a.remove()}
+$('share').onclick=async()=>{try{await navigator.share({files:[imgFile],title:imgFile.name})}catch(err){if(err.name!=='AbortError')alert('공유하지 못했습니다. 다운로드를 이용하세요.')}}
+$('pairPng').onclick=()=>{
+ if(!P[0].st.ok||!P[1].st.ok){alert('두 사람의 원국을 먼저 만드세요.');return}
+ exportPng(stage=>{stage.append(head(),cleanClone($('duoBoard')),cleanClone($('cmpBox')),cleanClone($('crossBox')),cleanClone($('amDuo')),cleanClone($('strDuo')))
+  stage.querySelectorAll('.amwide').forEach(x=>x.remove())   // 접혀 있던 확장설 목록은 너무 길어 이미지에서 뺀다
+ },720,P[0].st.name+'_'+P[1].st.name+'_궁합')
+}
+$('aiCopy').onclick=async()=>{const b=$('aiCopy');try{await navigator.clipboard.writeText($('aiText').value);b.textContent='복사 완료';setTimeout(()=>b.textContent='프롬프트 복사',1600)}catch{$('aiText').select();let ok=false;try{ok=document.execCommand('copy')}catch{};b.textContent=ok?'복사 완료':'선택된 글을 직접 복사하세요';setTimeout(()=>b.textContent='프롬프트 복사',2400)}}
+$('pairAi').onclick=()=>{if(!P[0].st.ok||!P[1].st.ok){alert('두 사람의 원국을 먼저 만드세요.');return}openPrompt('pair')}
+loadHistory()
+</script>
+
+</html>
